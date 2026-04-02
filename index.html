@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>슈고타이머</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;700;900&family=JetBrains+Mono:wght@300;400;700&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --bg:#0a0a0f;
+  --surface:#12121a;
+  --border:#1e1e2e;
+  --text:#e8e6e3;
+  --dim:#5a5a6e;
+  --accent:#ff6b4a;
+  --accent-glow:rgba(255,107,74,.35);
+  --green:#4ade80;
+  --green-glow:rgba(74,222,128,.3);
+}
+html,body{height:100%;font-family:'Noto Sans KR',sans-serif;background:var(--bg);color:var(--text);overflow:hidden}
+body{display:flex;align-items:center;justify-content:center;position:relative}
+
+/* grain overlay */
+body::before{
+  content:'';position:fixed;inset:0;z-index:0;pointer-events:none;
+  background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+  background-size:128px 128px;opacity:.5;
+}
+
+/* flash overlay */
+#flash{
+  position:fixed;inset:0;z-index:100;pointer-events:none;
+  background:radial-gradient(circle at center,var(--accent-glow) 0%,transparent 70%);
+  opacity:0;transition:opacity .1s ease;
+}
+#flash.active{opacity:1;animation:flashPulse .8s ease-out forwards}
+@keyframes flashPulse{
+  0%{opacity:1}
+  50%{opacity:.6}
+  100%{opacity:0}
+}
+
+.container{
+  position:relative;z-index:1;width:100%;max-width:420px;padding:2rem 1.5rem;
+  display:flex;flex-direction:column;align-items:center;gap:2.5rem;
+}
+
+/* header */
+.header{text-align:center}
+.header h1{
+  font-size:1.1rem;font-weight:700;letter-spacing:.35em;text-transform:uppercase;
+  color:var(--dim);margin-bottom:.25rem;
+}
+.header .sub{font-size:.7rem;letter-spacing:.15em;color:var(--dim);opacity:.5}
+
+/* clock */
+.clock-wrap{text-align:center;position:relative}
+.clock{
+  font-family:'JetBrains Mono',monospace;font-size:4.5rem;font-weight:700;
+  letter-spacing:.04em;line-height:1;color:var(--text);
+  text-shadow:0 0 40px rgba(255,255,255,.04);
+}
+.clock .seconds{font-size:2rem;font-weight:300;color:var(--dim);vertical-align:super;margin-left:.15em}
+.clock-label{
+  font-size:.65rem;letter-spacing:.2em;color:var(--dim);margin-top:.6rem;
+  text-transform:uppercase;
+}
+
+/* next alarm */
+.next-alarm{
+  background:var(--surface);border:1px solid var(--border);border-radius:16px;
+  padding:1.25rem 1.5rem;width:100%;
+  display:flex;justify-content:space-between;align-items:center;
+}
+.next-alarm .label{font-size:.7rem;color:var(--dim);letter-spacing:.1em;margin-bottom:.3rem}
+.next-alarm .value{
+  font-family:'JetBrains Mono',monospace;font-size:1.4rem;font-weight:700;
+}
+.next-alarm .countdown{color:var(--accent)}
+.next-alarm .target{color:var(--dim)}
+
+/* toggle area */
+.toggle-area{display:flex;flex-direction:column;align-items:center;gap:1rem}
+.toggle-row{display:flex;align-items:center;gap:1rem}
+
+/* toggle switch */
+.toggle{
+  position:relative;width:72px;height:38px;cursor:pointer;
+  -webkit-tap-highlight-color:transparent;
+}
+.toggle input{display:none}
+.toggle .track{
+  position:absolute;inset:0;background:var(--surface);border:1px solid var(--border);
+  border-radius:19px;transition:all .35s cubic-bezier(.4,0,.2,1);
+}
+.toggle input:checked~.track{
+  background:var(--accent);border-color:var(--accent);
+  box-shadow:0 0 20px var(--accent-glow),0 0 60px var(--accent-glow);
+}
+.toggle .knob{
+  position:absolute;top:4px;left:4px;width:30px;height:30px;
+  background:#fff;border-radius:50%;
+  transition:all .35s cubic-bezier(.4,0,.2,1);
+  z-index:2;
+}
+.toggle input:checked~.knob{
+  left:calc(100% - 34px);
+  box-shadow:0 0 12px rgba(255,255,255,.3);
+}
+
+.toggle-label{
+  font-size:.8rem;font-weight:700;letter-spacing:.15em;
+  text-transform:uppercase;min-width:36px;
+}
+.toggle-label.on{color:var(--accent)}
+.toggle-label.off{color:var(--dim)}
+
+/* status badge */
+.status-badge{
+  font-size:.65rem;letter-spacing:.12em;padding:.35rem .9rem;
+  border-radius:100px;border:1px solid var(--border);color:var(--dim);
+  transition:all .35s ease;
+}
+.status-badge.active{
+  border-color:var(--green);color:var(--green);
+  box-shadow:0 0 16px var(--green-glow);
+}
+
+/* test button */
+.test-btn{
+  font-family:'Noto Sans KR',sans-serif;font-size:.75rem;font-weight:700;
+  letter-spacing:.1em;padding:.6rem 1.6rem;
+  background:transparent;color:var(--dim);
+  border:1px solid var(--border);border-radius:10px;
+  cursor:pointer;transition:all .25s ease;
+  -webkit-tap-highlight-color:transparent;
+}
+.test-btn:hover{border-color:var(--dim);color:var(--text)}
+.test-btn:active{transform:scale(.96)}
+
+/* ring animation on clock */
+.clock-wrap .ring{
+  position:absolute;inset:-20px;border-radius:50%;
+  border:2px solid transparent;pointer-events:none;opacity:0;
+}
+.clock-wrap.ringing .ring{
+  animation:ringExpand 1s ease-out forwards;
+}
+@keyframes ringExpand{
+  0%{inset:-10px;border-color:var(--accent);opacity:.6}
+  100%{inset:-60px;border-color:var(--accent);opacity:0}
+}
+
+/* mobile */
+@media(max-width:380px){
+  .clock{font-size:3.5rem}
+  .clock .seconds{font-size:1.5rem}
+  .next-alarm .value{font-size:1.2rem}
+}
+@media(min-height:750px){
+  .container{gap:3rem}
+}
+</style>
+</head>
+<body>
+<div id="flash"></div>
+<div class="container">
+  <div class="header">
+    <h1>슈고타이머</h1>
+    <div class="sub">매시 15분 · 45분 알림</div>
+  </div>
+
+  <div class="clock-wrap" id="clockWrap">
+    <div class="ring"></div>
+    <div class="clock" id="clock">--:--<span class="seconds">00</span></div>
+    <div class="clock-label">한국 표준시 KST</div>
+  </div>
+
+  <div class="next-alarm">
+    <div>
+      <div class="label">다음 알림</div>
+      <div class="value target" id="nextTarget">--:--</div>
+    </div>
+    <div style="text-align:right">
+      <div class="label">남은 시간</div>
+      <div class="value countdown" id="countdown">--:--</div>
+    </div>
+  </div>
+
+  <div class="toggle-area">
+    <div class="toggle-row">
+      <label class="toggle" id="toggleLabel">
+        <input type="checkbox" id="alarmToggle">
+        <div class="track"></div>
+        <div class="knob"></div>
+      </label>
+      <span class="toggle-label off" id="toggleText">OFF</span>
+    </div>
+    <div class="status-badge" id="statusBadge">알림 꺼짐</div>
+  </div>
+
+  <button class="test-btn" id="testBtn">테스트</button>
+</div>
+<script>
+(() => {
+  const KST_OFFSET = 9 * 60; // minutes
+
+  // DOM
+  const clockEl = document.getElementById('clock');
+  const nextTargetEl = document.getElementById('nextTarget');
+  const countdownEl = document.getElementById('countdown');
+  const alarmToggle = document.getElementById('alarmToggle');
+  const toggleText = document.getElementById('toggleText');
+  const statusBadge = document.getElementById('statusBadge');
+  const testBtn = document.getElementById('testBtn');
+  const flash = document.getElementById('flash');
+  const clockWrap = document.getElementById('clockWrap');
+
+  let lastFiredKey = '';
+  let ttsUnlocked = false;
+
+  // --- KST Time ---
+  function getKST() {
+    const now = new Date();
+    const utc = now.getTime() + now.getTimezoneOffset() * 60000;
+    return new Date(utc + KST_OFFSET * 60000);
+  }
+
+  // --- Next alarm ---
+  function getNextAlarm(kst) {
+    const m = kst.getMinutes();
+    const s = kst.getSeconds();
+    let targetMin, hoursAdd = 0;
+    if (m < 15) { targetMin = 15; }
+    else if (m === 15 && s === 0) { targetMin = 15; }
+    else if (m < 45) { targetMin = 45; }
+    else if (m === 45 && s === 0) { targetMin = 45; }
+    else { targetMin = 15; hoursAdd = 1; }
+
+    const next = new Date(kst);
+    next.setHours(kst.getHours() + hoursAdd, targetMin, 0, 0);
+    if (hoursAdd === 0 && (targetMin < m || (targetMin === m && s > 0))) {
+      // shouldn't happen given logic above, but safety
+      if (targetMin === 15) { next.setMinutes(45); }
+      else { next.setHours(kst.getHours() + 1, 15, 0, 0); }
+    }
+    return next;
+  }
+
+  function diffSeconds(a, b) {
+    return Math.max(0, Math.round((a - b) / 1000));
+  }
+
+  function pad(n) { return String(n).padStart(2, '0'); }
+
+  // --- TTS ---
+  function speak(text) {
+    if (!('speechSynthesis' in window)) return;
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'ko-KR';
+    u.rate = 1;
+    u.pitch = 1;
+    u.volume = 1;
+    window.speechSynthesis.speak(u);
+  }
+
+  // Unlock TTS on mobile (requires user gesture)
+  function unlockTTS() {
+    if (ttsUnlocked) return;
+    const u = new SpeechSynthesisUtterance('');
+    u.volume = 0;
+    window.speechSynthesis.speak(u);
+    ttsUnlocked = true;
+  }
+
+  // --- Flash + Ring ---
+  function triggerFlash() {
+    flash.classList.remove('active');
+    clockWrap.classList.remove('ringing');
+    void flash.offsetWidth; // reflow
+    flash.classList.add('active');
+    clockWrap.classList.add('ringing');
+    setTimeout(() => {
+      flash.classList.remove('active');
+      clockWrap.classList.remove('ringing');
+    }, 900);
+  }
+
+  // --- Toggle ---
+  function loadState() {
+    const saved = localStorage.getItem('shugo_alarm');
+    return saved === 'true';
+  }
+
+  function saveState(on) {
+    localStorage.setItem('shugo_alarm', on ? 'true' : 'false');
+  }
+
+  function updateToggleUI(on) {
+    toggleText.textContent = on ? 'ON' : 'OFF';
+    toggleText.className = 'toggle-label ' + (on ? 'on' : 'off');
+    statusBadge.textContent = on ? '알림 대기 중' : '알림 꺼짐';
+    statusBadge.className = 'status-badge' + (on ? ' active' : '');
+  }
+
+  alarmToggle.checked = loadState();
+  updateToggleUI(alarmToggle.checked);
+
+  alarmToggle.addEventListener('change', () => {
+    const on = alarmToggle.checked;
+    saveState(on);
+    updateToggleUI(on);
+    if (on) unlockTTS();
+  });
+
+  // --- Test ---
+  testBtn.addEventListener('click', () => {
+    unlockTTS();
+    speak('슈고시간입니다');
+    triggerFlash();
+  });
+
+  // --- Main tick ---
+  function tick() {
+    const kst = getKST();
+    const h = pad(kst.getHours());
+    const m = pad(kst.getMinutes());
+    const s = pad(kst.getSeconds());
+
+    clockEl.innerHTML = `${h}:${m}<span class="seconds">${s}</span>`;
+
+    const next = getNextAlarm(kst);
+    nextTargetEl.textContent = `${pad(next.getHours())}:${pad(next.getMinutes())}`;
+
+    const diff = diffSeconds(next, kst);
+    const dm = Math.floor(diff / 60);
+    const ds = diff % 60;
+    countdownEl.textContent = `${pad(dm)}:${pad(ds)}`;
+
+    // Check alarm
+    if (alarmToggle.checked) {
+      const min = kst.getMinutes();
+      const sec = kst.getSeconds();
+      if ((min === 15 || min === 45) && sec === 0) {
+        const key = `${h}:${m}`;
+        if (lastFiredKey !== key) {
+          lastFiredKey = key;
+          speak('슈고시간입니다');
+          triggerFlash();
+        }
+      }
+    }
+  }
+
+  tick();
+  setInterval(tick, 1000);
+
+  // Keep speechSynthesis alive (Chrome bug workaround)
+  setInterval(() => {
+    if (window.speechSynthesis && window.speechSynthesis.speaking) {
+      window.speechSynthesis.resume();
+    }
+  }, 5000);
+})();
+</script>
+</body>
+</html>
